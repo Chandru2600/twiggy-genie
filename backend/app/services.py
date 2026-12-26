@@ -11,6 +11,7 @@ enforced here so no client path can bypass them.
 
 from __future__ import annotations
 
+import difflib
 import hashlib
 import json
 import math
@@ -241,6 +242,24 @@ def serialize_dish(
     }
 
 
+def _tokens_match_fuzzy(tokens: list[str], hay: str, *, cutoff: float = 0.74) -> bool:
+    """Match tokens with exact substring fast path and difflib fallback for typos (e.g. 'biriyani', 'masla dsa')."""
+    if not tokens:
+        return True
+    hay_words: list[str] | None = None
+    for tok in tokens:
+        if tok in hay:
+            continue
+        # Never fuzzy-match numbers, very short tokens, or IDs like R013 / D0001 (prevents R013 matching R017).
+        if tok.isdigit() or len(tok) < 3 or re.match(r"^[rd]\d+$", tok):
+            return False
+        if hay_words is None:
+            hay_words = [w for w in re.split(r"[^a-z0-9]+", hay) if len(w) >= 3]
+        if not difflib.get_close_matches(tok, hay_words, n=1, cutoff=cutoff):
+            return False
+    return True
+
+
 def _dish_matches_filters(
     dish: Dish,
     restaurant: Restaurant,
@@ -275,9 +294,9 @@ def _dish_matches_filters(
         if diet_violation_reason(profile.diet, dish):
             return False
     if dish_query:
-        tokens = [t for t in dish_query.lower().split() if len(t) > 1]
+        tokens = [t for t in re.split(r"[^a-z0-9]+", dish_query.lower()) if len(t) > 1 or t.isdigit()]
         hay = f"{dish.name} {dish.description} {restaurant.cuisine} {restaurant.name}".lower()
-        if tokens and not all(t in hay for t in tokens):
+        if not _tokens_match_fuzzy(tokens, hay):
             return False
     return True
 
@@ -352,7 +371,7 @@ def search_restaurants(
 
     for rest in restaurants:
         rest_hay = f"{rest.id} {rest.name} {rest.cuisine} {rest.city}".lower()
-        rest_matches_query = not q_tokens or all(tok in rest_hay for tok in q_tokens)
+        rest_matches_query = not q_tokens or _tokens_match_fuzzy(q_tokens, rest_hay)
 
         matching_dishes: list[Dish] = []
         for dish in rest.dishes:
@@ -372,7 +391,7 @@ def search_restaurants(
                 continue
             if q_tokens and not rest_matches_query:
                 dish_hay = f"{dish.name} {rest.cuisine} {rest.name}".lower()
-                if not all(tok in dish_hay for tok in q_tokens):
+                if not _tokens_match_fuzzy(q_tokens, dish_hay):
                     continue
             matching_dishes.append(dish)
 

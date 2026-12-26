@@ -198,16 +198,39 @@ def _extract_diet(text: str) -> str | None:
     return None
 
 
+def _extract_exclusions(text: str) -> list[str]:
+    """Extract negated dish/ingredient words such as 'except paneer', 'without onion', 'avoid mushroom'."""
+    low = text.lower()
+    exclusions: list[str] = []
+    patterns = [
+        r"\b(?:except|excluding|without|other than|apart from|skip|avoid|no)\s+([a-z]{3,18})\b",
+        r"\b([a-z]{3,18})\s+(?:nahi|mat|chhod\s*ke)\b",
+    ]
+    stopwords = {
+        "peanuts", "peanut", "groundnuts", "groundnut", "moongphali", "moongfali",
+        "dairy", "milk", "doodh", "gluten", "maida", "wheat", "soy", "soya",
+        "egg", "eggs", "anda", "shellfish", "nuts", "tree", "spicy", "meat",
+        "onion", "garlic", "matter", "daalna", "dalna", "karo", "chahiye",
+    }
+    for pat in patterns:
+        for m in re.finditer(pat, low):
+            word = m.group(1).strip()
+            if word not in stopwords and len(word) >= 3:
+                exclusions.append(word)
+    return sorted(set(exclusions))
+
+
 def _extract_allergens_from_text(text: str) -> list[str]:
     low = text.lower()
     candidates = [
-        ("peanut", r"\b(peanuts?|groundnuts?|moongphali|moongfali|mungfali)\b"),
-        ("dairy", r"\b(dairy|milk|lactose)\b"),
-        ("gluten", r"\b(gluten|wheat)\b"),
-        ("soy", r"\b(soy|soya|soybeans?)\b"),
+        ("peanut", r"\b(peanuts?|groundnuts?|moongphali|moongfali|mungfali|seeng)\b"),
+        ("dairy", r"\b(dairy|milk|doodh|lactose|cream|malai)\b"),
+        ("gluten", r"\b(gluten|wheat|gehun|atta|maida)\b"),
+        ("soy", r"\b(soy|soya|soybeans?|tofu)\b"),
         ("egg", r"\b(eggs?|anda)\b"),
-        ("shellfish", r"\b(shellfish|prawns?|shrimp|crab)\b"),
-        ("tree_nut", r"\b(tree[_\s]?nuts?|nuts|cashews?|almonds?|walnuts?)\b"),
+        ("shellfish", r"\b(shellfish|prawns?|jhinga|shrimp|crab|lobster)\b"),
+        ("tree_nut", r"\b(tree[_\s]?nuts?|nuts|cashews?|kaju|almonds?|badam|pistachio|pista|walnuts?)\b"),
+        ("sesame", r"\b(sesame|til|gingelly)\b"),
     ]
     found: list[str] = []
     for canonical, pat in candidates:
@@ -216,30 +239,47 @@ def _extract_allergens_from_text(text: str) -> list[str]:
             continue
         start, end = m.span()
         before = low[max(0, start - 28):start]
-        after = low[end:min(len(low), end + 20)]
-        if any(w in before for w in _HINGLISH_NO_WORDS) or any(w in after for w in ("nahi", "free", "allergy", "allergic")):
+        after = low[end:min(len(low), end + 24)]
+        if any(w in before for w in _HINGLISH_NO_WORDS) or any(
+            w in after for w in ("nahi", "free", "allergy", "allergic", "mat daalna", "mat dalna")
+        ):
             found.append(canonical)
     return normalize_allergens(found)
+
+
+def _parse_money_token(num_str: str, unit_str: str | None) -> float:
+    base = float(num_str)
+    u = (unit_str or "").strip().lower()
+    if u in {"k", "thousand"}:
+        return base * 1000.0
+    if u == "hundred":
+        return base * 100.0
+    return base
 
 
 def _extract_budget(text: str) -> float | None:
     low = text.lower()
     patterns = [
-        r"(?:under|below|within|max|upto|up to|less than|<=|budget(?:\s+of)?)\s*(?:rs\.?|inr|₹)?\s*(\d{2,5})",
-        r"(?:rs\.?|inr|₹)\s*(\d{2,5})\s*(?:ke andar|tak|max|budget)?",
-        r"(\d{2,5})\s*(?:ke andar|tak|rupees|rs\.?|inr|₹)",
+        r"(?:under|below|within|max|upto|up to|less than|<=|budget(?:\s+of)?)\s*(?:rs\.?|inr|₹)?\s*(\d+(?:\.\d+)?)\s*(k|hundred|thousand)?\b",
+        r"(?:rs\.?|inr|₹)\s*(\d+(?:\.\d+)?)\s*(k|hundred|thousand)?\b",
+        r"\b(\d+(?:\.\d+)?)\s*(k|hundred|thousand)?\s*(?:ke andar|tak|rupees|rs\.?|inr|₹)\b",
+        r"\b(\d+(?:\.\d+)?)\s*(k|hundred|thousand)\b",
     ]
     for pat in patterns:
         m = re.search(pat, low)
         if m:
-            val = float(m.group(1))
-            if 50 <= val <= 50000:
-                return val
+            val = _parse_money_token(m.group(1), m.group(2) if m.lastindex and m.lastindex >= 2 else None)
+            if 20 <= val <= 50000:
+                return round(val, 2)
     return None
 
 
 def _extract_max_eta(text: str) -> int | None:
     low = text.lower()
+    if re.search(r"\bhalf\s+(?:an\s+)?hour\b", low):
+        return 30
+    if re.search(r"\b(?:in|within|under)\s+(?:an|1)\s+hour\b", low):
+        return 60
     m = re.search(r"(?:in|within|under|less than)\s*(\d{1,3})\s*(?:min|mins|minutes|m)\b", low)
     if m:
         return int(m.group(1))
@@ -252,43 +292,57 @@ def _extract_spice(text: str) -> tuple[int | None, int | None]:
     low = text.lower()
     if re.search(r"\b(not spicy|non[- ]?spicy|mild|light|kam mirchi|gentle|bland)\b", low):
         return None, 2
-    if re.search(r"\b(very spicy|extra spicy|super spicy|hot)\b", low):
+    if re.search(r"\b(very spicy|extra spicy|super spicy|hot|fiery)\b", low):
         return 4, None
-    if re.search(r"\b(spicy|teekha|masaledar|mirchi|fiery)\b", low):
+    if re.search(r"\b(spicy|teekha|masaledar|mirchi)\b", low):
         return 3, None
     return None, None
 
 
 def _extract_quantity(text: str) -> int:
     low = text.lower()
-    # "for two", "for 3"
-    m_for = re.search(r"\bfor\s+(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)\b", low)
+    # Mask money and time phrases so "under 3 hundred" or "in 30 minutes" never become qty.
+    cleaned = re.sub(
+        r"(?:under|below|within|max|upto|up to|less than|<=|budget(?:\s+of)?)\s*(?:rs\.?|inr|₹)?\s*\d+(?:\.\d+)?\s*(?:k|hundred|thousand)?\b",
+        " ",
+        low,
+    )
+    cleaned = re.sub(r"\b\d+(?:\.\d+)?\s*(?:k|hundred|thousand|min|mins|minutes|rs\.?|inr|rupees|ke andar|tak)\b", " ", cleaned)
+    m_for = re.search(r"\bfor\s+(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)\b", cleaned)
     if m_for:
         val = m_for.group(1)
         return int(val) if val.isdigit() else _WORD_NUMBERS.get(val, 1)
-    # "order 10 paneer biryanis", "2 dosas"
     m_lead = re.search(
-        r"\b(?:order|get|want|send|bring|add|bhejo|de do|mangao)?\s*(\d{1,2})\s+(?!min|mins|minutes|rs|inr|rupees|ke|tak)[a-z]",
-        low,
+        r"\b(?:order|get|want|send|bring|add|bhejo|de do|mangao)?\s*(\d{1,2})\s+[a-z]",
+        cleaned,
     )
     if m_lead:
         num = int(m_lead.group(1))
         if 1 <= num <= 50:
             return num
-    m_word = re.search(r"\b(ek|do|teen|char|paanch|two|three|four|five|six|seven|eight|nine|ten)\b", low)
+    m_word = re.search(r"\b(ek|do|teen|char|paanch|two|three|four|five|six|seven|eight|nine|ten)\b", cleaned)
     if m_word:
-        word = m_word.group(1)
-        # Avoid interpreting "one" as special qty when used in "one more" handled elsewhere
-        return _WORD_NUMBERS.get(word, 1)
+        return _WORD_NUMBERS.get(m_word.group(1), 1)
     return 1
 
 
-def _extract_dish_query(text: str) -> str | None:
+def _extract_dish_query(text: str, excluded_words: list[str] | None = None) -> str | None:
     low = text.lower()
+    # Normalize common Hindi/typo terms before scanning known dish phrases.
+    low = re.sub(r"\bbiriyani\b", "biryani", low)
+    low = re.sub(r"\bjhinga\b", "prawn", low)
+    low = re.sub(r"\bmasla\s+dsa\b", "masala dosa", low)
+    low = re.sub(r"\bpaner\b", "paneer", low)
+    low = re.sub(r"\bchiken\b", "chicken", low)
+    # Remove negated phrases like "except paneer" so excluded words never become positive targets.
+    low = re.sub(r"\b(?:except|excluding|without|other than|apart from|skip|avoid|no)\s+[a-z]{3,18}\b", " ", low)
+    excl = set(excluded_words or [])
     for term in _DISH_TERMS:
+        if any(e in term for e in excl):
+            continue
         if re.search(rf"\b{re.escape(term)}s?\b", low):
             if term == "thali":
-                return "paneer"  # Dataset uses dish names; map thali gracefully to hearty veg curry/meal
+                return "paneer"
             if term == "sweet":
                 return "dessert"
             return term
@@ -570,7 +624,16 @@ def _run_deterministic_agent(db: Session, user: User, message: str, session_id: 
         cart_res = _call_tool_traced(user.id, trace, "view_cart", {})
         cart_data = cart_res["data"]
         if not cart_data.get("items") or not cart_data.get("restaurant_id"):
-            return _agent_response("Tell me what cuisine or dish you'd like, and I'll find the most affordable safe option!", trace, "fallback", start, user.id, db, user, asked_clarifying_question=True)
+            return _agent_response(
+                "Which cuisine or dish would you like so I can find the most affordable safe option?",
+                trace,
+                "fallback",
+                start,
+                user.id,
+                db,
+                user,
+                asked_clarifying_question=True,
+            )
         current_price = min(i["unit_price"] for i in cart_data["items"])
         menu_res = _call_tool_traced(
             user.id,
@@ -610,10 +673,77 @@ def _run_deterministic_agent(db: Session, user: User, message: str, session_id: 
             f"Swapped to a cheaper safe option: **{pick['name']}** (Rs {pick['price']:.0f}).",
         )
 
+    if re.search(r"\b(spicier|more spicy|extra spice|hotter|teekha karo|aur teekha)\b", low):
+        cart_res = _call_tool_traced(user.id, trace, "view_cart", {})
+        cart_data = cart_res["data"]
+        if not cart_data.get("items") or not cart_data.get("restaurant_id"):
+            return _agent_response(
+                "Which dish or cuisine would you like so I can pick a spicier safe option?",
+                trace,
+                "fallback",
+                start,
+                user.id,
+                db,
+                user,
+                asked_clarifying_question=True,
+            )
+        current_spice = max(i.get("spice_level", 0) for i in cart_data["items"])
+        menu_res = _call_tool_traced(
+            user.id,
+            trace,
+            "get_menu",
+            {
+                "restaurant_id": cart_data["restaurant_id"],
+                "allergen_free": True,
+                "respect_profile_diet": True,
+                "min_spice": min(5, current_spice + 1),
+            },
+        )
+        spicier = [d for d in menu_res["data"].get("dishes", []) if d.get("spice_level", 0) > current_spice]
+        spicier.sort(key=lambda d: (-d["spice_level"], -d["rating"], d["price"]))
+        if not spicier:
+            prev = _call_tool_traced(user.id, trace, "preview_order", {"max_budget": state.last_budget})
+            if not prev["is_error"]:
+                return _store_preview_and_reply(
+                    state,
+                    prev["data"],
+                    trace,
+                    start,
+                    user.id,
+                    db,
+                    user,
+                    f"Your cart is already at the highest safe spice level available at {cart_data['restaurant_name']} ({current_spice}/5).",
+                )
+            return _agent_response(
+                f"There isn't a spicier safe dish at {cart_data['restaurant_name']} right now (already {current_spice}/5).",
+                trace,
+                "fallback",
+                start,
+                user.id,
+                db,
+                user,
+            )
+        pick = spicier[0]
+        add_res = _call_tool_traced(user.id, trace, "add_to_cart", {"dish_id": pick["id"], "quantity": 1, "replace_cart": True})
+        if add_res["is_error"]:
+            return _agent_response(add_res["data"]["error"]["message"], trace, "fallback", start, user.id, db, user)
+        prev = _call_tool_traced(user.id, trace, "preview_order", {"max_budget": state.last_budget})
+        return _store_preview_and_reply(
+            state,
+            prev["data"],
+            trace,
+            start,
+            user.id,
+            db,
+            user,
+            f"Swapped to a spicier safe option: **{pick['name']}** (spice {pick['spice_level']}/5, Rs {pick['price']:.0f}).",
+        )
+
     # 6. Extract ordering parameters
     city = _extract_city(msg) or profile.city
     cuisine = _extract_cuisine(msg)
-    dish_query = _extract_dish_query(msg)
+    excluded_words = _extract_exclusions(msg)
+    dish_query = _extract_dish_query(msg, excluded_words=excluded_words)
     rest_ref = _extract_restaurant_ref(msg)
     msg_diet = _extract_diet(msg)
     msg_allergens = _extract_allergens_from_text(msg)
@@ -624,10 +754,10 @@ def _run_deterministic_agent(db: Session, user: User, message: str, session_id: 
 
     # Ambiguity check (Ask-vs-Act: ask ONE clarifying question when genuinely vague)
     vague_only = re.search(
-        r"\b(something nice|surprise me|anything|anything good|order food|i am hungry|i'm hungry|hungry|hi|hello|hey|help)\b",
+        r"\b(something nice|surprise me|anything|anything good|pick whatever|order food|i am hungry|i'm hungry|hungry|hi|hello|hey|help)\b",
         low,
     )
-    has_signal = any([cuisine, dish_query, rest_ref, msg_diet, budget, max_eta, min_spice, max_spice])
+    has_signal = any([cuisine, dish_query, rest_ref, msg_diet, budget, max_eta, min_spice, max_spice, excluded_words])
     if (vague_only and not has_signal) or (not has_signal and len(low.split()) <= 3):
         return _agent_response(
             "Sure! What dish or cuisine are you craving (e.g., paneer biryani, South Indian, spicy veg meal, or a budget like under Rs 300)?",
@@ -746,7 +876,7 @@ def _run_deterministic_agent(db: Session, user: User, message: str, session_id: 
 
     # Normal search + dish selection
     effective_query = dish_query if (dish_query and (not cuisine or dish_query.lower() != cuisine.lower())) else None
-    max_dish_price = _max_dish_price_for_total_budget(budget, qty) if (budget and qty == 1) else None
+    max_dish_price = _max_dish_price_for_total_budget(budget, qty) if budget else None
     search_args: dict[str, Any] = {
         "city": city,
         "cuisine": cuisine,
@@ -946,6 +1076,7 @@ def _run_deterministic_agent(db: Session, user: User, message: str, session_id: 
             min_spice=min_spice,
             max_spice=max_spice,
             max_price=max_dish_price,
+            excluded_words=excluded_words,
         )
         if candidates:
             if max_eta:
@@ -1033,13 +1164,18 @@ def _filter_extra_constraints(
     min_spice: int | None,
     max_spice: int | None,
     max_price: float | None,
+    excluded_words: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     blocked = set(extra_allergens)
+    excl = [w.lower() for w in (excluded_words or [])]
     out = []
     for d in dishes:
         if not d.get("safe_for_user", True):
             continue
         if blocked and (blocked & set(d.get("allergens") or [])):
+            continue
+        name_low = (d.get("name") or "").lower()
+        if excl and any(w in name_low for w in excl):
             continue
         if min_spice is not None and d.get("spice_level", 0) < min_spice:
             continue

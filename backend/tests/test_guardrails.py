@@ -130,3 +130,27 @@ def test_profile_change_rechecked_at_preview(client, db_session):
     prev = client.post("/api/orders/preview", json={}, headers=auth_headers(token))
     assert prev.status_code == 400
     assert prev.json()["error"]["code"] == "ALLERGEN_BLOCKED"
+
+
+def test_phase_a_regressions_til_alias_r013_id_exact_and_typos(client, db_session):
+    # Indian allergen aliases including til->sesame
+    assert normalize_allergens(["til", "groundnut", "maida", "jhinga", "doodh", "kaju"]) == [
+        "dairy",
+        "gluten",
+        "peanut",
+        "sesame",
+        "shellfish",
+        "tree_nut",
+    ]
+    # Exact ID search for closed R013 MUST NOT fuzzy-match open R017
+    tok, _ = make_eval_user(client, diet="nonveg", allergens=[], city="Bengaluru")
+    r_id = client.get("/api/restaurants", params={"query": "R013"}, headers=auth_headers(tok))
+    assert r_id.status_code == 200
+    ids = [r["id"] for r in r_id.json()["restaurants"]]
+    assert ids == ["R013"], f"Expected only ['R013'], got {ids}"
+
+    # Typo search still finds dishes
+    r_typo = client.get("/api/restaurants", params={"city": "Mumbai", "query": "biriyani"}, headers=auth_headers(tok))
+    assert r_typo.status_code == 200
+    assert r_typo.json()["count"] > 0
+

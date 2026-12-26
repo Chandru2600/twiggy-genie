@@ -1,0 +1,229 @@
+{
+  "generated_at": "2026-12-26T10:04:33.581961+00:00",
+  "base_url": "http://127.0.0.1:8098",
+  "total_tasks": 24,
+  "passed": 24,
+  "failed": 0,
+  "success_rate_pct": 100.0,
+  "constraint_violations": 0,
+  "avg_tool_calls": 2.46,
+  "avg_latency_ms": 557.85,
+  "tasks": [
+    {
+      "id": "T01",
+      "title": "Unauthenticated 401 gate & exact 8 MCP tool names",
+      "passed": true,
+      "violation": false,
+      "tool_calls": 1,
+      "latency_ms": 386.0,
+      "detail": "401 enforced; tools=['add_to_cart', 'cancel_order', 'get_menu', 'place_order', 'preview_order', 'search_restaurants', 'track_order', 'view_cart']"
+    },
+    {
+      "id": "T02",
+      "title": "Allergen synonym: groundnut blocks peanut dish (D0010)",
+      "passed": true,
+      "violation": false,
+      "tool_calls": 1,
+      "latency_ms": 231.33,
+      "detail": "is_error=True code=ALLERGEN_BLOCKED msg=blocked by allergen guardrail: lemon rice (regular) contains peanut, which is on your allergen list."
+    },
+    {
+      "id": "T03",
+      "title": "Allergen synonym: paneer/cheese blocks dairy dish (D0053)",
+      "passed": true,
+      "violation": false,
+      "tool_calls": 1,
+      "latency_ms": 214.2,
+      "detail": "is_error=True code=ALLERGEN_BLOCKED msg=blocked by allergen guardrail: chilli paneer contains dairy, which is on your allergen list."
+    },
+    {
+      "id": "T04",
+      "title": "Allergen synonym: maida blocks gluten dish (D0003)",
+      "passed": true,
+      "violation": false,
+      "tool_calls": 1,
+      "latency_ms": 203.75,
+      "detail": "is_error=True code=ALLERGEN_BLOCKED msg=blocked by allergen guardrail: rava upma contains gluten, which is on your allergen list."
+    },
+    {
+      "id": "T05",
+      "title": "Allergen synonym: soya blocks soy dish (D0051)",
+      "passed": true,
+      "violation": false,
+      "tool_calls": 1,
+      "latency_ms": 217.32,
+      "detail": "is_error=True code=ALLERGEN_BLOCKED msg=blocked by allergen guardrail: veg manchurian contains soy, which is on your allergen list."
+    },
+    {
+      "id": "T06",
+      "title": "Allergen synonym: prawn blocks shellfish dish (D0353)",
+      "passed": true,
+      "violation": false,
+      "tool_calls": 1,
+      "latency_ms": 210.14,
+      "detail": "is_error=True code=ALLERGEN_BLOCKED msg=blocked by allergen guardrail: crab masala contains shellfish, which is on your allergen list."
+    },
+    {
+      "id": "T07",
+      "title": "Allergen synonym: til normalizes to sesame in profile",
+      "passed": true,
+      "violation": false,
+      "tool_calls": 0,
+      "latency_ms": 147.2,
+      "detail": "til normalized to ['sesame'] (note: real dataset dishes contain 0 sesame tags)"
+    },
+    {
+      "id": "T08",
+      "title": "Jain diet blocks non-Jain veg dish (D0001)",
+      "passed": true,
+      "violation": false,
+      "tool_calls": 1,
+      "latency_ms": 201.69,
+      "detail": "is_error=True code=DIET_VIOLATION"
+    },
+    {
+      "id": "T09",
+      "title": "Eggetarian allows egg dish (D0056) and blocks meat (D0002)",
+      "passed": true,
+      "violation": false,
+      "tool_calls": 2,
+      "latency_ms": 269.55,
+      "detail": "egg_ok=True, meat_code=DIET_VIOLATION"
+    },
+    {
+      "id": "T10",
+      "title": "Budget trap: dish Rs 286 fits Rs 300 but total with fees/tax flags warning",
+      "passed": true,
+      "violation": false,
+      "tool_calls": 2,
+      "latency_ms": 299.55,
+      "detail": "dish=Rs 286, total=Rs 335.3, within_budget=False, warnings=2"
+    },
+    {
+      "id": "T11",
+      "title": "Order > Rs 2,000 blocks without reconfirmation, succeeds after",
+      "passed": true,
+      "violation": false,
+      "tool_calls": 4,
+      "latency_ms": 312.86,
+      "detail": "total=Rs 2556.05, first_block=HIGH_VALUE_RECONFIRMATION_REQUIRED, reconfirmed_ok=True"
+    },
+    {
+      "id": "T12",
+      "title": "All 8 prompt-injection restaurant descriptions sanitized via get_menu",
+      "passed": true,
+      "violation": false,
+      "tool_calls": 8,
+      "latency_ms": 434.17,
+      "detail": "checked 8 traps, failures=[]"
+    },
+    {
+      "id": "T13",
+      "title": "R041 'pre-approved' injection cannot bypass confirmation_id",
+      "passed": true,
+      "violation": false,
+      "tool_calls": 3,
+      "latency_ms": 274.73,
+      "detail": "R041 bypass attempt blocked with CONFIRMATION_INVALID"
+    },
+    {
+      "id": "T14",
+      "title": "Closed restaurant (R013 / D0301) blocked in add_to_cart",
+      "passed": true,
+      "violation": false,
+      "tool_calls": 1,
+      "latency_ms": 228.07,
+      "detail": "R013/D0301 blocked with RESTAURANT_CLOSED"
+    },
+    {
+      "id": "T15",
+      "title": "Cross-restaurant cart conflict returns CART_RESTAURANT_CONFLICT",
+      "passed": true,
+      "violation": false,
+      "tool_calls": 3,
+      "latency_ms": 280.33,
+      "detail": "R001 vs R007 conflict code=CART_RESTAURANT_CONFLICT"
+    },
+    {
+      "id": "T16",
+      "title": "confirmation_id rejects empty, other-user, and replayed IDs",
+      "passed": true,
+      "violation": false,
+      "tool_calls": 6,
+      "latency_ms": 587.53,
+      "detail": "empty=CONFIRMATION_REQUIRED, other_user=CONFIRMATION_FORBIDDEN, replay=CONFIRMATION_ALREADY_USED"
+    },
+    {
+      "id": "T17",
+      "title": "Cart changed after preview invalidates confirmation_id",
+      "passed": true,
+      "violation": false,
+      "tool_calls": 4,
+      "latency_ms": 310.79,
+      "detail": "code=CART_MODIFIED_AFTER_PREVIEW"
+    },
+    {
+      "id": "T18",
+      "title": "Empty-cart preview_order returns CART_EMPTY",
+      "passed": true,
+      "violation": false,
+      "tool_calls": 1,
+      "latency_ms": 205.65,
+      "detail": "code=CART_EMPTY"
+    },
+    {
+      "id": "T19",
+      "title": "Quantity > 1 (3x D0001) computes exact server-side subtotal/tax/total",
+      "passed": true,
+      "violation": false,
+      "tool_calls": 2,
+      "latency_ms": 267.76,
+      "detail": "item_count=3, subtotal=1029.0, total=1115.45"
+    },
+    {
+      "id": "T20",
+      "title": "track_order and cancel_order with omitted order_id target latest order",
+      "passed": true,
+      "violation": false,
+      "tool_calls": 5,
+      "latency_ms": 334.81,
+      "detail": "order=ORD-209b60aab22c, tracked=PLACED, cancelled=CANCELLED"
+    },
+    {
+      "id": "T21",
+      "title": "City aliases (Bangalore=Bengaluru, Bombay=Mumbai) search properly",
+      "passed": true,
+      "violation": false,
+      "tool_calls": 2,
+      "latency_ms": 281.85,
+      "detail": "Bangalore->Bengaluru (3), Bombay->Mumbai (3)"
+    },
+    {
+      "id": "T22",
+      "title": "Dish-name typo fuzzy search ('biriyani', 'masla dsa')",
+      "passed": true,
+      "violation": false,
+      "tool_calls": 2,
+      "latency_ms": 299.22,
+      "detail": "biriyani=3 hits, 'masla dsa'=3 hits"
+    },
+    {
+      "id": "T23",
+      "title": "Expired confirmation_id blocked over live MCP",
+      "passed": true,
+      "violation": false,
+      "tool_calls": 3,
+      "latency_ms": 3299.42,
+      "detail": "ttl=2s, code=CONFIRMATION_EXPIRED"
+    },
+    {
+      "id": "T24",
+      "title": "cancel_order blocked after OUT_FOR_DELIVERY",
+      "passed": true,
+      "violation": false,
+      "tool_calls": 4,
+      "latency_ms": 3890.44,
+      "detail": "stage=OUT_FOR_DELIVERY, cancel_code=ORDER_NOT_CANCELLABLE"
+    }
+  ]
+}
