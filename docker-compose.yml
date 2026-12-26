@@ -1,0 +1,20 @@
+services:
+  twiggy-genie:
+    build: .
+    container_name: twiggy-genie
+    ports:
+      - "${PORT:-8000}:8000"
+    environment:
+      PORT: "8000"
+      ENVIRONMENT: "production"
+      JWT_SECRET: "${JWT_SECRET:?JWT_SECRET must be set (e.g. export JWT_SECRET=$(openssl rand -hex 32))}"
+      DATABASE_URL: "${DATABASE_URL:-sqlite:////app/data_runtime/twiggy_genie.db}"
+      DATA_DIR: "/app/data"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      ORDER_STAGE_SECONDS: "${ORDER_STAGE_SECONDS:-60}"
+    volumes:
+      - twiggy_data:/app/data_runtime
+    restart: unless-stopped
+
+volumes:
+  twiggy_data:
