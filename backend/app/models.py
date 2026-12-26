@@ -192,3 +192,21 @@ class Confirmation(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, nullable=False)
+
+
+class AgentSession(Base):
+    """Persisted Genie conversation state (pending confirmation, filters, last order).
+
+    Stored in SQL instead of RAM so pending previews and clarifying state survive
+    server restarts. Rows expire automatically after 24 hours.
+    """
+
+    __tablename__ = "agent_sessions"
+    __table_args__ = (UniqueConstraint("user_id", "session_id", name="uq_user_session"),)
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: new_id("ags_"))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    session_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    state_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, onupdate=utc_now, nullable=False)

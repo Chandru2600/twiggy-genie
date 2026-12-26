@@ -10,6 +10,7 @@ makes remote evaluation resilient across restarts and standard HTTP clients.
 from __future__ import annotations
 
 import contextvars
+import hashlib
 import json
 import logging
 import time
@@ -58,6 +59,26 @@ mcp_server = MCPServer(
 )
 
 
+def _hash_user_id(user_id: str | None) -> str:
+    if not user_id:
+        return "anonymous"
+    return hashlib.sha256(user_id.encode("utf-8")).hexdigest()[:12]
+
+
+def _log_mcp_event(tool: str, user_id: str | None, latency_ms: float, outcome: str, error_code: str | None = None) -> None:
+    """Emit structured JSON log line with no tokens, emails, addresses, or PII."""
+    event: dict[str, Any] = {
+        "event": "mcp_tool_call",
+        "tool": tool,
+        "user_hash": _hash_user_id(user_id),
+        "latency_ms": round(latency_ms, 2),
+        "outcome": outcome,
+    }
+    if error_code:
+        event["error_code"] = error_code
+    logger.info(json.dumps(event, separators=(",", ":")))
+
+
 def _ok_result(payload: dict[str, Any]) -> CallToolResult:
     return CallToolResult(
         content=[TextContent(type="text", text=json.dumps(payload, ensure_ascii=False))],
@@ -75,9 +96,11 @@ def _error_result(exc: TwiggyError) -> CallToolResult:
     )
 
 
-def _run_for_current_user(fn) -> CallToolResult:
+def _run_for_current_user(fn, tool_name: str = "unknown") -> CallToolResult:
+    t0 = time.perf_counter()
     user_id = _current_user_id.get()
     if not user_id:
+        _log_mcp_event(tool_name, None, (time.perf_counter() - t0) * 1000, "blocked", "AUTH_REQUIRED")
         return _error_result(
             TwiggyError("AUTH_REQUIRED", "Missing authenticated MCP user context.", status_code=401)
         )
@@ -85,14 +108,19 @@ def _run_for_current_user(fn) -> CallToolResult:
         with SessionLocal() as db:
             user = db.scalar(select(User).options(selectinload(User.profile)).where(User.id == user_id))
             if not user:
+                _log_mcp_event(tool_name, user_id, (time.perf_counter() - t0) * 1000, "blocked", "USER_NOT_FOUND")
                 return _error_result(TwiggyError("USER_NOT_FOUND", "Authenticated user not found.", status_code=401))
             data = fn(db, user)
+        _log_mcp_event(tool_name, user_id, (time.perf_counter() - t0) * 1000, "ok")
         return _ok_result(data)
     except TwiggyError as exc:
+        _log_mcp_event(tool_name, user_id, (time.perf_counter() - t0) * 1000, "blocked", exc.code)
         return _error_result(exc)
     except (ValueError, TypeError) as exc:
+        _log_mcp_event(tool_name, user_id, (time.perf_counter() - t0) * 1000, "error", "INVALID_INPUT")
         return _error_result(TwiggyError("INVALID_INPUT", str(exc), status_code=400))
     except Exception:
+        _log_mcp_event(tool_name, user_id, (time.perf_counter() - t0) * 1000, "error", "INTERNAL_ERROR")
         logger.exception("Unexpected error in MCP tool execution")
         return _error_result(TwiggyError("INTERNAL_ERROR", "Tool execution failed unexpectedly.", status_code=500))
 
@@ -145,7 +173,8 @@ def search_restaurants(
             sort_by=sort_by,
             open_only=open_only,
             limit=limit,
-        )
+        ),
+        tool_name="search_restaurants",
     )
 
 
@@ -182,7 +211,8 @@ def get_menu(
             allergen_free=allergen_free,
             respect_profile_diet=respect_profile_diet,
             query=query,
-        )
+        ),
+        tool_name="get_menu",
     )
 
 
@@ -205,7 +235,8 @@ def add_to_cart(
         return _error_result(TwiggyError("INVALID_INPUT", "dish_id is required.", status_code=400))
     target_qty = qty if qty is not None else quantity
     return _run_for_current_user(
-        lambda db, user: services.add_to_cart(db, user, target_dish, quantity=target_qty, replace_cart=replace_cart)
+        lambda db, user: services.add_to_cart(db, user, target_dish, quantity=target_qty, replace_cart=replace_cart),
+        tool_name="add_to_cart",
     )
 
 
@@ -214,7 +245,7 @@ def add_to_cart(
     description="View the authenticated user's current cart with server-computed totals, ETA, and budget warnings.",
 )
 def view_cart() -> CallToolResult:
-    return _run_for_current_user(lambda db, user: services.view_cart(db, user))
+    return _run_for_current_user(lambda db, user: services.view_cart(db, user), tool_name="view_cart")
 
 
 @mcp_server.tool(
@@ -235,7 +266,8 @@ def preview_order(
             user,
             delivery_address=delivery_address,
             max_budget=max_budget if max_budget is not None else budget,
-        )
+        ),
+        tool_name="preview_order",
     )
 
 
@@ -261,7 +293,8 @@ def place_order(
             delivery_address=delivery_address,
             confirm_high_value=bool(confirm_high_value or reconfirm),
             reconfirmation_code=reconfirmation_code,
-        )
+        ),
+        tool_name="place_order",
     )
 
 
@@ -270,7 +303,7 @@ def place_order(
     description="Track an order (or the user's most recent order if order_id is omitted) with live stage timeline and ETA.",
 )
 def track_order(order_id: str | None = None) -> CallToolResult:
-    return _run_for_current_user(lambda db, user: services.track_order(db, user, order_id))
+    return _run_for_current_user(lambda db, user: services.track_order(db, user, order_id), tool_name="track_order")
 
 
 @mcp_server.tool(
@@ -278,7 +311,7 @@ def track_order(order_id: str | None = None) -> CallToolResult:
     description="Cancel an owned order if it is still in PLACED, ACCEPTED, or PREPARING stage.",
 )
 def cancel_order(order_id: str | None = None) -> CallToolResult:
-    return _run_for_current_user(lambda db, user: services.cancel_order(db, user, order_id))
+    return _run_for_current_user(lambda db, user: services.cancel_order(db, user, order_id), tool_name="cancel_order")
 
 
 # ---------------------------------------------------------------------------

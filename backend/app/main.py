@@ -10,6 +10,8 @@ Serves:
 from __future__ import annotations
 
 import logging
+import time
+from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -17,7 +19,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import func, select
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.config import settings
 from app.database import SessionLocal, init_db
@@ -31,6 +33,104 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 logger = logging.getLogger("twiggy.main")
 
 _mcp_holder: dict[str, ASGIApp | None] = {"app": None}
+
+# Generous per-IP sliding-window rate limits (60s window) so evaluators are never throttled.
+_RATE_LIMITS: dict[str, int] = {
+    "/api/eval/token": 60,
+    "/api/auth/login": 20,
+    "/api/auth/signup": 20,
+}
+_RATE_WINDOW_SECONDS = 60.0
+_MAX_BODY_BYTES = 1_048_576  # 1 MB
+_rate_buckets: dict[tuple[str, str], deque[float]] = defaultdict(deque)
+
+
+def reset_rate_limits() -> None:
+    _rate_buckets.clear()
+
+
+def _client_ip(scope: Scope) -> str:
+    headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+    fwd = headers.get("x-forwarded-for")
+    if fwd:
+        return fwd.split(",")[0].strip()
+    client = scope.get("client")
+    return client[0] if client else "unknown"
+
+
+class _SecurityAndLimitsMiddleware:
+    """Enforce security headers, 1 MB body limit, and generous rate limits (/health exempt)."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        path = scope.get("path", "")
+        method = scope.get("method", "GET").upper()
+
+        async def _send_with_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                hdrs = list(message.get("headers", []))
+                existing_keys = {k.lower() for k, _ in hdrs}
+                for key, val in (
+                    (b"x-content-type-options", b"nosniff"),
+                    (b"x-frame-options", b"DENY"),
+                    (b"referrer-policy", b"strict-origin-when-cross-origin"),
+                ):
+                    if key not in existing_keys:
+                        hdrs.append((key, val))
+                message = {**message, "headers": hdrs}
+            await send(message)
+
+        # /health stays fast, unauthenticated, and exempt from rate limiting.
+        if path == "/health":
+            await self.app(scope, receive, _send_with_headers)
+            return
+
+        # Body size limit check via Content-Length header.
+        hdr_map = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+        cl_raw = hdr_map.get("content-length")
+        if cl_raw:
+            try:
+                if int(cl_raw) > _MAX_BODY_BYTES:
+                    resp = JSONResponse(
+                        status_code=413,
+                        content={"error": {"code": "PAYLOAD_TOO_LARGE", "message": "Request body exceeds 1 MB limit."}},
+                    )
+                    await resp(scope, receive, _send_with_headers)
+                    return
+            except ValueError:
+                pass
+
+        # Sliding-window per-IP rate limiting on token & auth endpoints.
+        limit = _RATE_LIMITS.get(path) if method == "POST" else None
+        if limit is not None:
+            ip = _client_ip(scope)
+            now = time.monotonic()
+            bucket = _rate_buckets[(ip, path)]
+            while bucket and (now - bucket[0]) > _RATE_WINDOW_SECONDS:
+                bucket.popleft()
+            if len(bucket) >= limit:
+                retry_after = max(1, int(_RATE_WINDOW_SECONDS - (now - bucket[0])))
+                resp = JSONResponse(
+                    status_code=429,
+                    content={
+                        "error": {
+                            "code": "RATE_LIMITED",
+                            "message": f"Too many requests to {path}. Retry in {retry_after}s.",
+                        }
+                    },
+                    headers={"Retry-After": str(retry_after)},
+                )
+                await resp(scope, receive, _send_with_headers)
+                return
+            bucket.append(now)
+
+        await self.app(scope, receive, _send_with_headers)
 
 
 class _MCPDispatchMiddleware:
@@ -79,8 +179,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-# Registered last so it runs first: intercepts /mcp and /mcp/ cleanly with zero redirect.
 app.add_middleware(_MCPDispatchMiddleware)
+# Registered last so security headers, body limit, and rate limits wrap both /api and /mcp.
+app.add_middleware(_SecurityAndLimitsMiddleware)
 
 
 @app.exception_handler(TwiggyError)

@@ -12,9 +12,12 @@ BACKEND_DIR = ROOT_DIR / "backend"
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-# Configure isolated DB BEFORE importing app modules
+# Configure isolated DB BEFORE importing app modules (supports Postgres via TEST_DATABASE_URL)
 _tmp_dir = tempfile.mkdtemp(prefix="twiggy_test_")
-os.environ["DATABASE_URL"] = f"sqlite:///{Path(_tmp_dir) / 'test_twiggy.db'}"
+os.environ["DATABASE_URL"] = os.getenv(
+    "TEST_DATABASE_URL",
+    f"sqlite:///{Path(_tmp_dir) / 'test_twiggy.db'}",
+)
 os.environ["JWT_SECRET"] = "test-secret-for-pytest-only-do-not-use-in-prod"
 os.environ["ORDER_STAGE_SECONDS"] = "2"
 

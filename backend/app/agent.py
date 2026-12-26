@@ -18,13 +18,16 @@ import json
 import logging
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+from datetime import timedelta
 from typing import Any
 
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app import services
 from app.config import settings
+from app.database import SessionLocal
 from app.guardrails import (
     normalize_allergens,
     normalize_diet,
@@ -32,13 +35,11 @@ from app.guardrails import (
     wrap_untrusted_for_llm,
 )
 from app.mcp_server import invoke_mcp_tool
-from app.models import User
+from app.models import AgentSession, User, utc_now
 
 logger = logging.getLogger("twiggy.agent")
 
-# In-memory conversation state keyed by (user_id, session_id) for multi-turn edits & confirmations.
-# Isolated strictly per user so one user can never read or hijack another user's pending confirmation.
-_SESSIONS: dict[tuple[str, str], "SessionState"] = {}
+SESSION_TTL_HOURS = 24
 
 
 @dataclass
@@ -52,17 +53,60 @@ class SessionState:
     last_order_id: str | None = None
     last_budget: float | None = None
     last_dish_names: list[str] = field(default_factory=list)
+    awaiting_clarification: bool = False
 
 
 def reset_session(user_id: str, session_id: str = "default") -> None:
-    _SESSIONS.pop((user_id, session_id), None)
+    with SessionLocal() as db:
+        db.execute(
+            delete(AgentSession).where(AgentSession.user_id == user_id, AgentSession.session_id == session_id)
+        )
+        db.commit()
+
+
+def _cleanup_expired_sessions(db: Session) -> None:
+    db.execute(delete(AgentSession).where(AgentSession.expires_at < utc_now()))
 
 
 def _get_state(user_id: str, session_id: str) -> SessionState:
-    key = (user_id, session_id)
-    if key not in _SESSIONS:
-        _SESSIONS[key] = SessionState()
-    return _SESSIONS[key]
+    """Load persisted SessionState from DB; return fresh state if absent or expired."""
+    with SessionLocal() as db:
+        row = db.scalar(
+            select(AgentSession).where(AgentSession.user_id == user_id, AgentSession.session_id == session_id)
+        )
+        if not row or row.expires_at < utc_now():
+            return SessionState()
+        raw = row.state_json or {}
+        valid_fields = {f for f in SessionState.__dataclass_fields__}
+        filtered = {k: v for k, v in raw.items() if k in valid_fields}
+        return SessionState(**filtered)
+
+
+def _save_state(user_id: str, session_id: str, state: SessionState) -> None:
+    """Upsert SessionState in SQL and opportunistically prune expired sessions."""
+    now = utc_now()
+    expires = now + timedelta(hours=SESSION_TTL_HOURS)
+    with SessionLocal() as db:
+        _cleanup_expired_sessions(db)
+        row = db.scalar(
+            select(AgentSession).where(AgentSession.user_id == user_id, AgentSession.session_id == session_id)
+        )
+        payload = asdict(state)
+        if row:
+            row.state_json = payload
+            row.expires_at = expires
+            row.updated_at = now
+        else:
+            db.add(
+                AgentSession(
+                    user_id=user_id,
+                    session_id=session_id,
+                    state_json=payload,
+                    expires_at=expires,
+                    updated_at=now,
+                )
+            )
+        db.commit()
 
 
 def _summarize_result(tool: str, res: dict[str, Any]) -> str:
@@ -405,6 +449,22 @@ def _run_deterministic_agent(db: Session, user: User, message: str, session_id: 
     start = time.perf_counter()
     trace: list[dict[str, Any]] = []
     state = _get_state(user.id, session_id)
+    try:
+        res = _run_deterministic_agent_impl(db, user, message, state, trace, start)
+        state.awaiting_clarification = bool(res.get("asked_clarifying_question"))
+        return res
+    finally:
+        _save_state(user.id, session_id, state)
+
+
+def _run_deterministic_agent_impl(
+    db: Session,
+    user: User,
+    message: str,
+    state: SessionState,
+    trace: list[dict[str, Any]],
+    start: float,
+) -> dict[str, Any]:
     profile = services._ensure_profile(db, user)
 
     msg = message.strip()
@@ -1284,6 +1344,13 @@ def _run_gemini_agent(
     start = time.perf_counter()
     trace: list[dict[str, Any]] = []
     state = _get_state(user.id, session_id)
+    try:
+        return _run_gemini_agent_impl(db, user, message, history, state, trace, start, genai, types)
+    finally:
+        _save_state(user.id, session_id, state)
+
+
+def _run_gemini_agent_impl(db, user, message, history, state, trace, start, genai, types) -> dict[str, Any]:
     profile = services._ensure_profile(db, user)
 
     system_instruction = (
@@ -1412,7 +1479,6 @@ def _run_gemini_agent(
         fcalls = getattr(resp, "function_calls", None) or []
         if not fcalls:
             reply_text = (getattr(resp, "text", "") or "").strip() or "How can I help with your order?"
-            # Gemini Flash rough pricing assumption documented in README (~$0.30 / 1M blended tokens)
             est_cost = round(total_tokens * 0.0000003, 6)
             return _agent_response(
                 reply_text,
@@ -1451,7 +1517,6 @@ def _run_gemini_agent(
                 state.awaiting_confirmation = False
                 state.last_order_id = order_data["id"]
 
-            # Wrap untrusted catalog descriptions before passing back into the LLM context.
             sanitized_payload = _wrap_catalog_descriptions(tool_res["data"])
             fn_parts.append(
                 types.Part.from_function_response(name=fc.name, response={"result": sanitized_payload})

@@ -11,9 +11,12 @@ from app.config import settings
 
 
 def _normalize_database_url(url: str) -> str:
-    # Render/Heroku sometimes emit legacy postgres:// URLs rejected by SQLAlchemy 2.x.
+    # Render/Railway emit postgres:// or postgresql:// URLs. SQLAlchemy 2.1 defaults bare
+    # postgresql:// to psycopg v3; force psycopg2 since requirements.txt pins psycopg2-binary.
     if url.startswith("postgres://"):
-        return url.replace("postgres://", "postgresql://", 1)
+        return url.replace("postgres://", "postgresql+psycopg2://", 1)
+    if url.startswith("postgresql://"):
+        return url.replace("postgresql://", "postgresql+psycopg2://", 1)
     return url
 
 
