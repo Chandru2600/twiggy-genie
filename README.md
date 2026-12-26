@@ -6,7 +6,7 @@ Safe, MCP-powered food-ordering platform across 6 Indian cities — built for **
 Users order through any MCP-compatible AI assistant (Claude Desktop, Cursor, Gemini, MCP Inspector) at `/mcp` or through Twiggy's own chat app (**Genie**), with hard allergen, diet, budget, prompt-injection, and confirmation-ID guardrails enforced in code.
 
 - **Repository:** https://github.com/Chandru2600/twiggy-genie
-- **Live Link:** `<DEPLOY_URL_HERE>` _(replace after deploy; must stay live until 31 Jan 2027)_
+- **Live Link:** `https://twiggy-genie-production-5530b226.up.railway.app` _(live until 31 Jan 2027)_
 
 ### Screenshots (Real Local Production Build)
 
@@ -154,7 +154,7 @@ Both accounts have **one-click login buttons** on the login page. _(Passwords ar
 
 ## MCP Server (`/mcp`)
 
-- **Endpoint:** `https://<YOUR_HOST>/mcp` (or `http://localhost:8000/mcp` locally)
+- **Endpoint:** `https://twiggy-genie-production-5530b226.up.railway.app/mcp` (or `http://localhost:8000/mcp` locally)
 - **Transport:** Remote Streamable HTTP (`stateless_http=True`, `json_response=True`)
 - **Auth:** `Authorization: Bearer <JWT>` required on every request (`401` JSON on missing/invalid/expired tokens, zero data leak)
 
@@ -193,7 +193,7 @@ Response contains `token`, `access_token` (same value), `token_type: "bearer"`, 
 {
   "mcpServers": {
     "twiggy-genie": {
-      "url": "https://<YOUR_HOST>/mcp",
+      "url": "https://twiggy-genie-production-5530b226.up.railway.app/mcp",
       "headers": {
         "Authorization": "Bearer <YOUR_JWT_TOKEN>"
       }
@@ -312,7 +312,7 @@ The `Dockerfile` builds the React frontend and runs **one single Uvicorn worker*
    - `GET https://<YOUR_URL>/health` returns `"status": "ok"`, `"restaurants": 120`, `"dishes": 3000`
    - Open `https://<YOUR_URL>` in incognito and test demo login + demo chips
    - Run `backend/.venv/bin/python scripts/run_live_mcp_evals.py --base-url https://<YOUR_URL>`
-5. Replace `<DEPLOY_URL_HERE>` at the top of this README and keep the live link up until **31 Jan 2027**.
+5. Keep the live link at the top of this README up until **31 Jan 2027**.
 
 ---
 
