@@ -277,6 +277,19 @@ export const api = {
 
   listOrders: () => request<{ orders: Order[]; count: number }>("/api/orders"),
 
+  getUsual: () =>
+    request<{
+      has_usual: boolean;
+      order_id?: string;
+      restaurant_name?: string;
+      items?: Array<{ dish_id: string; name: string; quantity: number; unit_price: number; line_total: number }>;
+      estimated_subtotal?: number;
+      safe_to_reorder?: boolean;
+      blocked_reasons?: string[];
+      favourite_cuisine?: string | null;
+      favourite_dish?: string | null;
+    }>("/api/orders/usual"),
+
   getOrder: (orderId: string) => request<Order>(`/api/orders/${encodeURIComponent(orderId)}`),
 
   cancelOrder: (orderId: string) =>

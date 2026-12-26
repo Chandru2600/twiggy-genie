@@ -1139,3 +1139,79 @@ def cancel_order(db: Session, user: User, order_id: str | None = None) -> dict[s
     data = serialize_order(db, order)
     data["message"] = f"Order {order.id} has been cancelled."
     return data
+
+
+def get_user_usual(db: Session, user: User) -> dict[str, Any]:
+    """Derive 'your usual' from the user's most recent delivered (or non-cancelled) order.
+
+    Always re-validates every item against current profile diet/allergens, restaurant open
+    status, and authoritative DB prices so preference memory can never bypass guardrails.
+    """
+    profile = _ensure_profile(db, user)
+    orders = list(
+        db.scalars(
+            select(Order).where(Order.user_id == user.id, Order.status != "CANCELLED").order_by(Order.placed_at.desc())
+        ).all()
+    )
+    if not orders:
+        return {"has_usual": False, "usual_order": None, "favourite_cuisine": None, "favourite_dish": None}
+
+    cuisine_counts: dict[str, int] = {}
+    dish_counts: dict[str, int] = {}
+    delivered_candidate: Order | None = None
+    for ord_row in orders:
+        sim = compute_simulated_status(ord_row)
+        if delivered_candidate is None and sim["status"] == "DELIVERED":
+            delivered_candidate = ord_row
+        rest = db.get(Restaurant, ord_row.restaurant_id)
+        if rest:
+            cuisine_counts[rest.cuisine] = cuisine_counts.get(rest.cuisine, 0) + 1
+        for snap in ord_row.items_snapshot or []:
+            nm = snap.get("name") or snap.get("dish_name")
+            if nm:
+                dish_counts[nm] = dish_counts.get(nm, 0) + int(snap.get("quantity", 1))
+
+    target_order = delivered_candidate or orders[0]
+    rest = db.get(Restaurant, target_order.restaurant_id)
+    issues: list[str] = []
+    if not rest or not rest.is_open:
+        issues.append(f"{rest.name if rest else target_order.restaurant_id} is currently closed.")
+
+    validated_items: list[dict[str, Any]] = []
+    for snap in target_order.items_snapshot or []:
+        dish_id = snap.get("dish_id") or snap.get("id")
+        qty = int(snap.get("quantity", 1))
+        dish = db.get(Dish, dish_id) if dish_id else None
+        if not dish or not dish.is_available:
+            issues.append(f"{snap.get('name', dish_id)} is no longer available.")
+            continue
+        diet_err = diet_violation_reason(profile.diet, dish)
+        if diet_err:
+            issues.append(diet_err)
+        alg_err, _ = allergen_violation_reason(profile.allergens or [], dish)
+        if alg_err:
+            issues.append(alg_err)
+        validated_items.append(
+            {
+                "dish_id": dish.id,
+                "name": dish.name,
+                "quantity": qty,
+                "unit_price": round(float(dish.price), 2),
+                "line_total": round(float(dish.price) * qty, 2),
+            }
+        )
+
+    fav_cuisine = max(cuisine_counts, key=cuisine_counts.get) if cuisine_counts else None
+    fav_dish = max(dish_counts, key=dish_counts.get) if dish_counts else None
+    return {
+        "has_usual": True,
+        "order_id": target_order.id,
+        "restaurant_id": target_order.restaurant_id,
+        "restaurant_name": rest.name if rest else target_order.restaurant_id,
+        "items": validated_items,
+        "estimated_subtotal": round(sum(i["line_total"] for i in validated_items), 2),
+        "safe_to_reorder": len(issues) == 0 and len(validated_items) > 0,
+        "blocked_reasons": issues,
+        "favourite_cuisine": fav_cuisine,
+        "favourite_dish": fav_dish,
+    }

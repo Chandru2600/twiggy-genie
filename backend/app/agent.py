@@ -302,7 +302,7 @@ def _parse_money_token(num_str: str, unit_str: str | None) -> float:
 
 
 def _extract_budget(text: str) -> float | None:
-    low = text.lower()
+    low = re.sub(r"(\d),(\d{3})\b", r"\1\2", text.lower())
     patterns = [
         r"(?:under|below|within|max|upto|up to|less than|<=|budget(?:\s+of)?)\s*(?:rs\.?|inr|₹)?\s*(\d+(?:\.\d+)?)\s*(k|hundred|thousand)?\b",
         r"(?:rs\.?|inr|₹)\s*(\d+(?:\.\d+)?)\s*(k|hundred|thousand)?\b",
@@ -344,7 +344,7 @@ def _extract_spice(text: str) -> tuple[int | None, int | None]:
 
 
 def _extract_quantity(text: str) -> int:
-    low = text.lower()
+    low = re.sub(r"(\d),(\d{3})\b", r"\1\2", text.lower())
     # Mask money and time phrases so "under 3 hundred" or "in 30 minutes" never become qty.
     cleaned = re.sub(
         r"(?:under|below|within|max|upto|up to|less than|<=|budget(?:\s+of)?)\s*(?:rs\.?|inr|₹)?\s*\d+(?:\.\d+)?\s*(?:k|hundred|thousand)?\b",
@@ -386,7 +386,8 @@ def _extract_dish_query(text: str, excluded_words: list[str] | None = None) -> s
             continue
         if re.search(rf"\b{re.escape(term)}s?\b", low):
             if term == "thali":
-                return "paneer"
+                # Treat 'thali' as a general hearty meal respecting diet/allergens/budget (not hardcoded paneer).
+                return None
             if term == "sweet":
                 return "dessert"
             return term
@@ -575,6 +576,74 @@ def _run_deterministic_agent_impl(
                 user,
                 order=order,
             )
+
+    # 1b. Preference memory: "order my usual" / "repeat my last order"
+    if re.search(r"\b(my usual|order my usual|repeat (?:my )?last order|same as last time|reorder)\b", low):
+        usual = services.get_user_usual(db, user)
+        if not usual.get("has_usual"):
+            return _agent_response(
+                "You don't have a previous order yet — tell me what dish or cuisine you'd like to try first!",
+                trace,
+                "fallback",
+                start,
+                user.id,
+                db,
+                user,
+                asked_clarifying_question=True,
+            )
+        if not usual["safe_to_reorder"]:
+            reasons_text = "; ".join(usual["blocked_reasons"])
+            city_for_alt = profile.city or "Bengaluru"
+            alt = _call_tool_traced(
+                user.id,
+                trace,
+                "search_restaurants",
+                {
+                    "city": city_for_alt,
+                    "allergen_free": True,
+                    "respect_profile_diet": True,
+                    "open_only": True,
+                    "limit": 2,
+                },
+            )
+            alt_lines = []
+            for ar in alt["data"].get("restaurants", [])[:2]:
+                sd = (ar.get("sample_dishes") or [{}])[0]
+                if sd.get("name"):
+                    alt_lines.append(f"- **{ar['name']}**: {sd['name']} (Rs {sd.get('price', 0):.0f})")
+            alt_suffix = ("\n\nSafe alternatives:\n" + "\n".join(alt_lines)) if alt_lines else ""
+            return _agent_response(
+                f"Your usual order from **{usual['restaurant_name']}** can't be reordered safely right now: {reasons_text}{alt_suffix}",
+                trace,
+                "fallback",
+                start,
+                user.id,
+                db,
+                user,
+                guardrail_blocked=True,
+            )
+        for idx, it in enumerate(usual["items"]):
+            add_res = _call_tool_traced(
+                user.id,
+                trace,
+                "add_to_cart",
+                {"dish_id": it["dish_id"], "quantity": it["quantity"], "replace_cart": idx == 0},
+            )
+            if add_res["is_error"]:
+                return _agent_response(add_res["data"]["error"]["message"], trace, "fallback", start, user.id, db, user, guardrail_blocked=True)
+        prev = _call_tool_traced(user.id, trace, "preview_order", {"max_budget": profile.default_budget})
+        if prev["is_error"]:
+            return _agent_response(prev["data"]["error"]["message"], trace, "fallback", start, user.id, db, user, guardrail_blocked=True)
+        return _store_preview_and_reply(
+            state,
+            prev["data"],
+            trace,
+            start,
+            user.id,
+            db,
+            user,
+            f"Loaded your usual order from **{usual['restaurant_name']}** (re-verified against your current diet, allergens, and live prices).",
+        )
 
     # 2. Track order
     if re.search(r"\b(track|status|where is my order|order status|mera order|order kahan)\b", low):

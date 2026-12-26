@@ -323,6 +323,11 @@ def api_list_orders(user: User = Depends(get_current_user), db: Session = Depend
     return services.list_orders(db, user)
 
 
+@router.get("/orders/usual")
+def api_get_usual_order(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    return services.get_user_usual(db, user)
+
+
 @router.get("/orders/{order_id}")
 def api_track_order(order_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
     return services.track_order(db, user, order_id)

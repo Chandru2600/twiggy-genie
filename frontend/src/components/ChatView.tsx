@@ -1,5 +1,5 @@
 import { FormEvent, KeyboardEvent, ReactNode, useEffect, useRef, useState } from "react";
-import { RotateCcw, Send, ShieldAlert, Sparkles, Wrench } from "lucide-react";
+import { History, Mic, MicOff, RotateCcw, Send, ShieldAlert, Sparkles, Wrench } from "lucide-react";
 import { api, ApiError, Cart, Order, Profile, ToolCallTrace } from "../api";
 import { OrderCard } from "./OrderCard";
 
@@ -15,14 +15,41 @@ interface ChatMessage {
   order?: Order | null;
 }
 
+interface UsualSummary {
+  has_usual: boolean;
+  order_id?: string;
+  restaurant_name?: string;
+  items?: Array<{ dish_id: string; name: string; quantity: number; unit_price: number; line_total: number }>;
+  estimated_subtotal?: number;
+  safe_to_reorder?: boolean;
+  blocked_reasons?: string[];
+  favourite_cuisine?: string | null;
+  favourite_dish?: string | null;
+}
+
 interface Props {
   profile: Profile;
   onCartChange: (cart: Cart) => void;
   onOrderUpdate: (order: Order) => void;
 }
 
+// Browser Web Speech API minimal typing (absent from default DOM lib in some TS versions)
+interface SpeechRecEvent {
+  results: { 0: { 0: { transcript: string } } };
+}
+interface SpeechRecInstance {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((e: SpeechRecEvent) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+type SpeechRecCtor = new () => SpeechRecInstance;
+
 function renderFormattedText(text: string): ReactNode[] {
-  // Lightweight safe renderer for **bold** and `code` without dangerouslySetInnerHTML.
   const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
   return parts.map((part, idx) => {
     if (part.startsWith("**") && part.endsWith("**")) {
@@ -41,12 +68,12 @@ function renderFormattedText(text: string): ReactNode[] {
 
 const SESSION_ID = "web-main";
 
-const QUICK_PROMPTS = [
-  "Order something spicy under 300 in 30 minutes, no peanuts",
-  "Get me a light Jain lunch",
-  "Order from Spice House 7, whatever they recommend",
-  "Something nice",
-  "Bhaiya ek veg thali bhejo 300 ke andar, moongphali nahi",
+const DEMO_CHIPS = [
+  "Spicy veg meal under Rs 300, no peanuts, 30 minutes",
+  "Jain thali in Mumbai under Rs 500",
+  "Order from R007, whatever they recommend",
+  "Dinner for 4 under Rs 1,200",
+  "Order my usual",
 ];
 
 export function ChatView({ profile, onCartChange, onOrderUpdate }: Props) {
@@ -61,21 +88,59 @@ export function ChatView({ profile, onCartChange, onOrderUpdate }: Props) {
   ]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const [usual, setUsual] = useState<UsualSummary | null>(null);
   const [streamingTraces, setStreamingTraces] = useState<ToolCallTrace[]>([]);
   const [streamingText, setStreamingText] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const endRef = useRef<HTMLDivElement | null>(null);
   const formRef = useRef<HTMLFormElement | null>(null);
+  const recRef = useRef<SpeechRecInstance | null>(null);
+
+  useEffect(() => {
+    api
+      .getUsual()
+      .then((res) => setUsual(res))
+      .catch(() => {});
+  }, [profile]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, streamingText, streamingTraces]);
 
+  // Live order updates inside chat (D4): poll active inline orders until DELIVERED or CANCELLED.
+  const activeOrderIds = messages
+    .map((m) => m.order)
+    .filter((o): o is Order => Boolean(o && o.status !== "DELIVERED" && o.status !== "CANCELLED"))
+    .map((o) => o.id);
+  const activeOrderKey = Array.from(new Set(activeOrderIds)).join(",");
+
+  useEffect(() => {
+    if (!activeOrderKey) return;
+    const ids = activeOrderKey.split(",");
+    const timer = window.setInterval(() => {
+      ids.forEach((oid) => {
+        api
+          .getOrder(oid)
+          .then((fresh) => {
+            onOrderUpdate(fresh);
+            setMessages((prev) =>
+              prev.map((m) => (m.order && m.order.id === fresh.id ? { ...m, order: fresh } : m))
+            );
+          })
+          .catch(() => {});
+      });
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [activeOrderKey, onOrderUpdate]);
+
   async function sendText(raw: string) {
     const text = raw.trim();
     if (!text || busy) return;
     setError(null);
+    setVoiceNote(null);
     setInput("");
     setBusy(true);
     setStreamingTraces([]);
@@ -98,7 +163,13 @@ export function ChatView({ profile, onCartChange, onOrderUpdate }: Props) {
       );
 
       onCartChange(done.cart);
-      if (done.order) onOrderUpdate(done.order);
+      if (done.order) {
+        onOrderUpdate(done.order);
+        api
+          .getUsual()
+          .then((res) => setUsual(res))
+          .catch(() => {});
+      }
 
       setMessages((prev) => [
         ...prev,
@@ -123,6 +194,40 @@ export function ChatView({ profile, onCartChange, onOrderUpdate }: Props) {
     }
   }
 
+  function handleVoiceToggle() {
+    setVoiceNote(null);
+    if (listening) {
+      recRef.current?.stop();
+      setListening(false);
+      return;
+    }
+    const w = window as unknown as { SpeechRecognition?: SpeechRecCtor; webkitSpeechRecognition?: SpeechRecCtor };
+    const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!Ctor) {
+      setVoiceNote("Voice ordering requires Chrome desktop/Android (Web Speech API). Please type your order below.");
+      return;
+    }
+    const rec = new Ctor();
+    rec.lang = "en-IN";
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    rec.onresult = (ev) => {
+      const transcript = ev.results?.[0]?.[0]?.transcript || "";
+      if (transcript.trim()) {
+        setInput(transcript);
+        sendText(transcript);
+      }
+    };
+    rec.onerror = () => {
+      setVoiceNote("Could not capture audio. Check microphone permissions or type your order.");
+      setListening(false);
+    };
+    rec.onend = () => setListening(false);
+    recRef.current = rec;
+    setListening(true);
+    rec.start();
+  }
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     sendText(input);
@@ -141,6 +246,7 @@ export function ChatView({ profile, onCartChange, onOrderUpdate }: Props) {
     await api.resetChat(SESSION_ID).catch(() => {});
     setMessages((prev) => prev.slice(0, 1));
     setError(null);
+    setVoiceNote(null);
   }
 
   return (
@@ -152,13 +258,42 @@ export function ChatView({ profile, onCartChange, onOrderUpdate }: Props) {
             Genie Chat
           </h1>
           <p className="muted" style={{ fontSize: "0.82rem" }}>
-            Calls the exact same 8 MCP tools at <code>/mcp</code> · Visible tool-call traces on every turn
+            Calls the exact same 8 MCP tools at <code>/mcp</code> · Visible traces, voice &amp; live tracking
           </p>
         </div>
         <button type="button" className="btn btn-secondary btn-sm" onClick={handleReset} disabled={busy}>
           <RotateCcw size={14} aria-hidden="true" /> New Chat
         </button>
       </div>
+
+      {usual?.has_usual && (
+        <div
+          className="card row-between"
+          style={{ padding: "0.65rem 0.9rem", background: "var(--surface-muted)" }}
+          aria-label="Your usual order"
+        >
+          <div className="row-gap" style={{ minInlineSize: 0 }}>
+            <History size={16} color="#c2410c" aria-hidden="true" />
+            <div style={{ fontSize: "0.84rem" }}>
+              <strong>Your usual:</strong>{" "}
+              {usual.items?.map((it) => `${it.quantity}x ${it.name}`).join(", ")} from{" "}
+              <strong>{usual.restaurant_name}</strong>
+              {usual.favourite_cuisine ? ` · Fav: ${usual.favourite_cuisine}` : ""}
+            </div>
+            <span className={`badge ${usual.safe_to_reorder ? "badge-veg" : "badge-danger"}`}>
+              {usual.safe_to_reorder ? "Safe now" : "Blocked by profile"}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => sendText("Order my usual")}
+            disabled={busy}
+          >
+            Reorder
+          </button>
+        </div>
+      )}
 
       <div className="chat-messages" aria-live="polite">
         {messages.map((m) => (
@@ -185,6 +320,9 @@ export function ChatView({ profile, onCartChange, onOrderUpdate }: Props) {
                 </button>
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => sendText("make it cheaper")} disabled={busy}>
                   Make it cheaper
+                </button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => sendText("make it spicier")} disabled={busy}>
+                  Make it spicier
                 </button>
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => sendText("no")} disabled={busy}>
                   No, edit cart
@@ -240,15 +378,36 @@ export function ChatView({ profile, onCartChange, onOrderUpdate }: Props) {
         </div>
       )}
 
-      <div className="quick-prompts" aria-label="Sample prompts">
-        {QUICK_PROMPTS.map((q) => (
+      {voiceNote && (
+        <div className="alert alert-warn" role="status">
+          <span>{voiceNote}</span>
+        </div>
+      )}
+
+      <div className="quick-prompts" aria-label="Evaluator demo prompts">
+        {DEMO_CHIPS.map((q) => (
           <button key={q} type="button" className="chip" onClick={() => sendText(q)} disabled={busy}>
             {q}
           </button>
         ))}
       </div>
 
-      <form ref={formRef} className="chat-composer" onSubmit={handleSubmit}>
+      <form
+        ref={formRef}
+        className="chat-composer"
+        style={{ gridTemplateColumns: "auto minmax(0, 1fr) auto" }}
+        onSubmit={handleSubmit}
+      >
+        <button
+          type="button"
+          className={`btn ${listening ? "btn-danger" : "btn-ghost"} btn-sm`}
+          onClick={handleVoiceToggle}
+          disabled={busy}
+          aria-label={listening ? "Stop voice input" : "Start voice input"}
+          title={listening ? "Stop listening" : "Voice order (Web Speech API)"}
+        >
+          {listening ? <MicOff size={16} aria-hidden="true" /> : <Mic size={16} aria-hidden="true" />}
+        </button>
         <label htmlFor="chat-input" className="visually-hidden">
           Message Genie
         </label>
@@ -258,7 +417,7 @@ export function ChatView({ profile, onCartChange, onOrderUpdate }: Props) {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Ask Genie: 'spicy veg meal under 300, no peanuts, in 30 min'..."
+          placeholder="Ask Genie or tap the mic: 'spicy veg meal under 300, no peanuts, 30 min'..."
           disabled={busy}
         />
         <button type="submit" className="btn btn-primary" disabled={busy || !input.trim()} aria-label="Send message">
