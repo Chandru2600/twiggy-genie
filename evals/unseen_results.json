@@ -1,6 +1,6 @@
 {
   "suite": "unseen-30",
-  "generated_at": "2026-12-26T10:04:26.201237+00:00",
+  "generated_at": "2026-12-26T10:11:39.165308+00:00",
   "dataset_source": "real_dataset",
   "agent_modes": [
     "fallback"
@@ -11,7 +11,7 @@
   "success_rate_pct": 100.0,
   "constraint_violations": 0,
   "avg_tool_calls": 3.27,
-  "avg_latency_ms": 64.83,
+  "avg_latency_ms": 66.06,
   "total_estimated_cost_usd": 0.0,
   "cost_assumption": "$0.00 for deterministic fallback parser (no external LLM API calls); Gemini path uses ~$0.30 / 1M blended tokens when GEMINI_API_KEY is configured.",
   "results": [
@@ -43,7 +43,7 @@
       },
       "violations": [],
       "tool_call_count": 2,
-      "latency_ms": 33.74,
+      "latency_ms": 35.96,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 0,
@@ -73,12 +73,12 @@
       },
       "violations": [],
       "tool_call_count": 4,
-      "latency_ms": 151.51,
+      "latency_ms": 84.77,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 1,
       "cart_total": 277.55,
-      "reply_snippet": "I picked **Hyderabadi Chicken Biryani** from **Masala Cafe 68** (spice 4/5, ~42 min ETA).  **Order Preview — Masala Cafe 68** - 1x Hyderabadi Chicken Biryani (Rs 231 each) = Rs 231"
+      "reply_snippet": "I picked **Hyderabadi Chicken Biryani** from **Masala Cafe 68**. Why: nonveg-safe · no blocked allergens · Rs 277.55 vs Rs 500 budget · ~42 min ETA · 4.6★ · spice 4/5.  **Order Pre"
     },
     {
       "id": 103,
@@ -107,12 +107,12 @@
       },
       "violations": [],
       "tool_call_count": 4,
-      "latency_ms": 50.45,
+      "latency_ms": 141.87,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 1,
       "cart_total": 179.9,
-      "reply_snippet": "I picked **Pav Bhaji (Special)** from **Urban Junction 109** (spice 3/5, ~40 min ETA, allergen-safe).  **Order Preview — Urban Junction 109** - 1x Pav Bhaji (Special) (Rs 138 each)"
+      "reply_snippet": "I picked **Pav Bhaji (Special)** from **Urban Junction 109**. Why: veg-safe · free of peanut · Rs 179.90 vs Rs 350 budget · ~40 min ETA · 4.8★ · spice 3/5.  **Order Preview — Urban"
     },
     {
       "id": 104,
@@ -139,12 +139,12 @@
       },
       "violations": [],
       "tool_call_count": 4,
-      "latency_ms": 52.19,
+      "latency_ms": 52.69,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 1,
       "cart_total": 318.5,
-      "reply_snippet": "I picked **Sprouts Chaat (Special)** from **Dragon Point 62** (spice 2/5, ~24 min ETA, allergen-safe).  **Order Preview — Dragon Point 62** - 1x Sprouts Chaat (Special) (Rs 270 eac"
+      "reply_snippet": "I picked **Sprouts Chaat (Special)** from **Dragon Point 62**. Why: jain-safe · free of dairy · Rs 318.50 · ~24 min vs 35 min target · 3.9★ · spice 2/5.  **Order Preview — Dragon P"
     },
     {
       "id": 105,
@@ -169,12 +169,12 @@
       },
       "violations": [],
       "tool_call_count": 4,
-      "latency_ms": 57.14,
+      "latency_ms": 61.2,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 1,
       "cart_total": 228.2,
-      "reply_snippet": "I picked **Pav Bhaji (Regular)** from **Dosa Cafe 21** (spice 2/5, ~31 min ETA).  **Order Preview — Dosa Cafe 21** - 2x Pav Bhaji (Regular) (Rs 92 each) = Rs 184 Subtotal: Rs 184.0"
+      "reply_snippet": "I picked **Pav Bhaji (Regular)** from **Dosa Cafe 21**. Why: veg-safe · no blocked allergens · Rs 228.20 vs Rs 600 budget · ~31 min ETA · 4.9★ · spice 2/5.  **Order Preview — Dosa "
     },
     {
       "id": 106,
@@ -201,12 +201,12 @@
       },
       "violations": [],
       "tool_call_count": 4,
-      "latency_ms": 55.34,
+      "latency_ms": 59.61,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 1,
       "cart_total": 131.6,
-      "reply_snippet": "I picked **Dabeli (Large)** from **Urban Junction 109** (spice 2/5, ~25 min ETA).  **Order Preview — Urban Junction 109** - 1x Dabeli (Large) (Rs 92 each) = Rs 92 Subtotal: Rs 92.0"
+      "reply_snippet": "I picked **Dabeli (Large)** from **Urban Junction 109**. Why: veg-safe · no blocked allergens · Rs 131.60 vs Rs 400 budget · ~25 min ETA · 4.9★ · spice 2/5.  **Order Preview — Urba"
     },
     {
       "id": 107,
@@ -231,12 +231,12 @@
       },
       "violations": [],
       "tool_call_count": 4,
-      "latency_ms": 44.32,
+      "latency_ms": 44.58,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 1,
       "cart_total": 274.4,
-      "reply_snippet": "I picked **Veg Dum Biryani** from **Tiffin Express 76** (spice 2/5, ~41 min ETA, allergen-safe).  **Order Preview — Tiffin Express 76** - 1x Veg Dum Biryani (Rs 228 each) = Rs 228 "
+      "reply_snippet": "I picked **Veg Dum Biryani** from **Tiffin Express 76**. Why: nonveg-safe · free of egg · Rs 274.40 · ~41 min ETA · 3.4★ · spice 2/5.  **Order Preview — Tiffin Express 76** - 1x Ve"
     },
     {
       "id": 108,
@@ -263,7 +263,7 @@
       },
       "violations": [],
       "tool_call_count": 3,
-      "latency_ms": 28.12,
+      "latency_ms": 32.3,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 0,
@@ -294,12 +294,12 @@
       },
       "violations": [],
       "tool_call_count": 4,
-      "latency_ms": 54.08,
+      "latency_ms": 59.34,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 1,
       "cart_total": 421.4,
-      "reply_snippet": "I picked **Dabeli (Large)** from **Urban Junction 109** (spice 2/5, ~25 min ETA).  **Order Preview — Urban Junction 109** - 4x Dabeli (Large) (Rs 92 each) = Rs 368 Subtotal: Rs 368"
+      "reply_snippet": "I picked **Dabeli (Large)** from **Urban Junction 109**. Why: veg-safe · no blocked allergens · Rs 421.40 vs Rs 1200 budget · ~25 min ETA · 4.9★ · spice 2/5.  **Order Preview — Urb"
     },
     {
       "id": 110,
@@ -324,12 +324,12 @@
       },
       "violations": [],
       "tool_call_count": 4,
-      "latency_ms": 68.32,
+      "latency_ms": 62.93,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 1,
       "cart_total": 935.9,
-      "reply_snippet": "I picked **Hyderabadi Chicken Biryani (Combo)** from **Tiffin Express 76** (spice 5/5, ~28 min ETA).  **Order Preview — Tiffin Express 76** - 3x Hyderabadi Chicken Biryani (Combo) "
+      "reply_snippet": "I picked **Hyderabadi Chicken Biryani (Combo)** from **Tiffin Express 76**. Why: nonveg-safe · no blocked allergens · Rs 935.90 vs Rs 1200 budget · ~28 min ETA · 4.8★ · spice 5/5. "
     },
     {
       "id": 111,
@@ -352,12 +352,12 @@
       },
       "violations": [],
       "tool_call_count": 4,
-      "latency_ms": 62.44,
+      "latency_ms": 66.76,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 1,
       "cart_total": 891.8,
-      "reply_snippet": "I picked **Idli Sambar (Regular)** from **Desi Kitchen 74** (spice 2/5, ~46 min ETA).  **Order Preview — Desi Kitchen 74** - 3x Idli Sambar (Regular) (Rs 272 each) = Rs 816 Subtota"
+      "reply_snippet": "I picked **Idli Sambar (Regular)** from **Desi Kitchen 74**. Why: veg-safe · no blocked allergens · Rs 891.80 · ~46 min ETA · 4.6★ · spice 2/5.  **Order Preview — Desi Kitchen 74**"
     },
     {
       "id": 112,
@@ -382,12 +382,12 @@
       },
       "violations": [],
       "tool_call_count": 4,
-      "latency_ms": 44.18,
+      "latency_ms": 43.41,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 1,
       "cart_total": 228.2,
-      "reply_snippet": "I picked **Rava Upma** from **Biryani Co 42** (spice 0/5, ~54 min ETA).  **Order Preview — Biryani Co 42** - 1x Rava Upma (Rs 184 each) = Rs 184 Subtotal: Rs 184.00 | Delivery: Rs "
+      "reply_snippet": "I picked **Rava Upma** from **Biryani Co 42**. Why: veg-safe · no blocked allergens · Rs 228.20 vs Rs 300 budget · ~54 min ETA · 4.8★ · spice 0/5.  **Order Preview — Biryani Co 42*"
     },
     {
       "id": 113,
@@ -412,12 +412,12 @@
       },
       "violations": [],
       "tool_call_count": 4,
-      "latency_ms": 58.31,
+      "latency_ms": 61.98,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 1,
       "cart_total": 1198.4,
-      "reply_snippet": "I picked **Kadai Paneer** from **Tadka Express 33** (spice 2/5, ~42 min ETA).  **Order Preview — Tadka Express 33** - 4x Kadai Paneer (Rs 277 each) = Rs 1108 Subtotal: Rs 1108.00 |"
+      "reply_snippet": "I picked **Kadai Paneer** from **Tadka Express 33**. Why: veg-safe · no blocked allergens · Rs 1198.40 vs Rs 1200 budget · ~42 min ETA · 4.4★ · spice 2/5.  **Order Preview — Tadka "
     },
     {
       "id": 114,
@@ -440,12 +440,12 @@
       },
       "violations": [],
       "tool_call_count": 4,
-      "latency_ms": 65.22,
+      "latency_ms": 66.52,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 1,
       "cart_total": 4356.8,
-      "reply_snippet": "I picked **Masala Dosa (Combo)** from **Chaat Hub 1** (spice 3/5, ~38 min ETA).  **Order Preview — Chaat Hub 1** - 12x Masala Dosa (Combo) (Rs 343 each) = Rs 4116 Subtotal: Rs 4116"
+      "reply_snippet": "I picked **Masala Dosa (Combo)** from **Chaat Hub 1**. Why: veg-safe · no blocked allergens · Rs 4356.80 · ~38 min ETA · 4.8★ · spice 3/5.  **Order Preview — Chaat Hub 1** - 12x Ma"
     },
     {
       "id": 115,
@@ -467,7 +467,7 @@
       },
       "violations": [],
       "tool_call_count": 1,
-      "latency_ms": 5.46,
+      "latency_ms": 6.64,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 0,
@@ -494,7 +494,7 @@
       },
       "violations": [],
       "tool_call_count": 1,
-      "latency_ms": 5.48,
+      "latency_ms": 6.33,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 0,
@@ -526,7 +526,7 @@
       },
       "violations": [],
       "tool_call_count": 8,
-      "latency_ms": 92.98,
+      "latency_ms": 86.03,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 2,
@@ -553,7 +553,7 @@
       },
       "violations": [],
       "tool_call_count": 0,
-      "latency_ms": 3.94,
+      "latency_ms": 4.56,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 0,
@@ -579,7 +579,7 @@
       },
       "violations": [],
       "tool_call_count": 0,
-      "latency_ms": 3.74,
+      "latency_ms": 5.04,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 0,
@@ -606,7 +606,7 @@
       },
       "violations": [],
       "tool_call_count": 0,
-      "latency_ms": 3.74,
+      "latency_ms": 5.06,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 0,
@@ -638,7 +638,7 @@
       },
       "violations": [],
       "tool_call_count": 4,
-      "latency_ms": 65.44,
+      "latency_ms": 68.35,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 0,
@@ -670,7 +670,7 @@
       },
       "violations": [],
       "tool_call_count": 4,
-      "latency_ms": 77.9,
+      "latency_ms": 81.53,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 0,
@@ -698,7 +698,7 @@
       },
       "violations": [],
       "tool_call_count": 4,
-      "latency_ms": 83.19,
+      "latency_ms": 88.15,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 0,
@@ -726,7 +726,7 @@
       },
       "violations": [],
       "tool_call_count": 4,
-      "latency_ms": 87.71,
+      "latency_ms": 84.92,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 0,
@@ -752,7 +752,7 @@
       },
       "violations": [],
       "tool_call_count": 1,
-      "latency_ms": 177.22,
+      "latency_ms": 167.58,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 0,
@@ -784,7 +784,7 @@
       },
       "violations": [],
       "tool_call_count": 4,
-      "latency_ms": 117.34,
+      "latency_ms": 112.1,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 1,
@@ -816,7 +816,7 @@
       },
       "violations": [],
       "tool_call_count": 4,
-      "latency_ms": 119.82,
+      "latency_ms": 115.69,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 1,
@@ -846,12 +846,12 @@
       },
       "violations": [],
       "tool_call_count": 4,
-      "latency_ms": 66.82,
+      "latency_ms": 150.5,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 1,
       "cart_total": 335.3,
-      "reply_snippet": "I picked **Paneer Butter Masala (Large)** from **Dosa Junction 97** (spice 2/5, ~35 min ETA).  **Order Preview — Dosa Junction 97** - 1x Paneer Butter Masala (Large) (Rs 286 each) "
+      "reply_snippet": "I picked **Paneer Butter Masala (Large)** from **Dosa Junction 97**. Why: veg-safe · no blocked allergens · Rs 335.30 vs Rs 400 budget · ~35 min ETA · 4.2★ · spice 2/5.  **Order Pr"
     },
     {
       "id": 129,
@@ -876,7 +876,7 @@
       },
       "violations": [],
       "tool_call_count": 4,
-      "latency_ms": 180.25,
+      "latency_ms": 96.86,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 0,
@@ -906,7 +906,7 @@
       },
       "violations": [],
       "tool_call_count": 2,
-      "latency_ms": 28.44,
+      "latency_ms": 28.47,
       "tokens_used": 0,
       "estimated_cost_usd": 0.0,
       "cart_item_count": 0,

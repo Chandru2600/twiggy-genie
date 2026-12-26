@@ -87,7 +87,7 @@ class Settings:
     # Gemini LLM configuration (optional; falls back cleanly to deterministic parser).
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "").strip()
     gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
-    gemini_timeout_seconds: float = _env_float("GEMINI_TIMEOUT_SECONDS", 15.0)
+    gemini_timeout_seconds: float = _env_float("GEMINI_TIMEOUT_SECONDS", 8.0)
 
     # Server & CORS
     port: int = _env_int("PORT", 8000)

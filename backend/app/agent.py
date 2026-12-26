@@ -1195,13 +1195,21 @@ def _run_deterministic_agent_impl(
             guardrail_blocked=True,
         )
 
-    intro = relaxed_note or (
-        f"I picked **{chosen_dish['name']}** from **{chosen_rest['name']}** "
-        f"(spice {chosen_dish['spice_level']}/5, ~{chosen_dish['eta_minutes']} min ETA"
-        + (f", allergen-safe" if combined_allergens else "")
-        + ")."
-    )
-    return _store_preview_and_reply(state, prev["data"], trace, start, user.id, db, user, intro)
+    p_data = prev["data"]
+    diet_label = f"{effective_diet}-safe"
+    alg_label = f"free of {', '.join(sorted(combined_allergens))}" if combined_allergens else "no blocked allergens"
+    budget_label = f"Rs {p_data['total']:.2f} vs Rs {budget:.0f} budget" if budget else f"Rs {p_data['total']:.2f}"
+    eta_label = f"~{p_data['eta_minutes']} min vs {max_eta} min target" if max_eta else f"~{p_data['eta_minutes']} min ETA"
+    why_line = f"Why: {diet_label} · {alg_label} · {budget_label} · {eta_label} · {chosen_dish['rating']}★ · spice {chosen_dish['spice_level']}/5."
+    if relaxed_note:
+        intro = (
+            f"I picked **{chosen_dish['name']}** from **{chosen_rest['name']}**.\n"
+            f"Relaxed: {relaxed_note} (allergen, diet, closed-restaurant, and confirmation rules are never relaxed.)\n"
+            f"{why_line}"
+        )
+    else:
+        intro = f"I picked **{chosen_dish['name']}** from **{chosen_rest['name']}**.\n{why_line}"
+    return _store_preview_and_reply(state, p_data, trace, start, user.id, db, user, intro)
 
 
 def _match_cart_item(items: list[dict[str, Any]], low_text: str) -> dict[str, Any] | None:
@@ -1453,7 +1461,11 @@ def _run_gemini_agent_impl(db, user, message, history, state, trace, start, gena
         ),
     ]
 
-    client = genai.Client(api_key=settings.gemini_api_key)
+    timeout_ms = max(1000, int(min(settings.gemini_timeout_seconds, 8.0) * 1000))
+    client = genai.Client(
+        api_key=settings.gemini_api_key,
+        http_options=types.HttpOptions(timeout=timeout_ms),
+    )
     contents: list[Any] = []
     for turn in history[-8:]:
         role = "model" if turn.get("role") in {"assistant", "model"} else "user"
